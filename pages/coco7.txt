@@ -1,0 +1,9 @@
+PET
+HDPE
+LDPE
+PP
+Cardboard
+Paper
+Glass
+Aluminium
+EggPlast

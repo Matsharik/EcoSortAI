@@ -1,0 +1,31 @@
+# Python мусор
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+ultralyticsOLD/
+.env
+
+# Веса моделей (они тяжелые, GitHub их не любит)
+*.pt
+*.onnx
+*.weights
+
+# Видео и изображения (тесты)
+*.mp4
+*.avi
+*.jpg
+*.jpeg
+*.png
+!assets/logo.png  # Исключение: если нужно оставить логотип для README
+
+# Логи и временные файлы
+*.log
+jam_alert.mp3
+*.tmp
+
+# Настройки IDE
+.idea/
+.vscode/

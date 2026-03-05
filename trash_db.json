@@ -1,0 +1,27 @@
+{
+  "PET": [
+    "bonaqua", "darida", "vyatskaya", "frost", "bela-kola", "fanta", "sprite", "coca", "dobry",
+    "lidskoe", "alivaria", "krinitsa", "aqua", "минская", "дарида", "фрост", "лидское", "аливария"
+  ],
+  "HDPE": [
+    "savushkin", "brest-litovsk", "belakt", "milka-vita", "zarya", "савушкин", "брест-литовск", "беллакт", "шампунь", "гель"
+  ],
+  "LDPE": [
+    "пакет", "пленка", "пленка-пупырка"
+  ],
+  "PP": [
+    "yogurt", "smetana", "tvorog", "йогурт", "сметана", "творог", "экспонента", "exponenta"
+  ],
+  "Cardboard/Paper": [
+    "spartak", "kommunarka", "slodych", "milavitsa", "спартак", "коммунарка", "слодыч", "коробка", "овсяные", "хлопья"
+  ],
+  "Glass": [
+    "borjomi", "bulbash", "svayak", "nabeglavi", "боржоми", "бульбаш", "свояк", "вино", "водка"
+  ],
+  "Aluminium": [
+    "dynamit", "burn", "red bull", "monster", "beer", "пиво", "энергетик"
+  ],
+  "EggPlast": [
+    "яйца", "солигорск", "квочка"
+  ]
+}

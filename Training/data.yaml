@@ -1,0 +1,14 @@
+path: ../datasets/musordetect6  # путь к папке
+train: images/train
+val: images/validation
+
+names:
+  0: PET
+  1: HDPE
+  2: LDPE
+  3: PP
+  4: Cardboard
+  5: Paper
+  6: Glass
+  7: Aluminium
+  8: EggPlast
