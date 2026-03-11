@@ -77,6 +77,8 @@ class EcoSortApp(ctk.CTk):
         self.speed_val = 0.5  # Скорость ленты в м/с
         self.frame_count = 0
 
+        self.last_alert_time = 0
+
         # Линия отстрела (по умолчанию 80% ширины)
         self.line_x_pc = 0.80
         self.reader = easyocr.Reader(['en', 'ru'], gpu=False)
@@ -158,8 +160,10 @@ class EcoSortApp(ctk.CTk):
         self.grid_columnconfigure(0, weight=3)
         self.grid_columnconfigure(1, weight=1)
 
-        # Видео-панель
-        self.video_label = ctk.CTkLabel(self, text="")
+        #placeholder = Image.new("RGB", (1520, 980), (0, 0, 0))
+        #self.img_tk = ctk.CTkImage(light_image=placeholder, size=(1520, 980))
+        self.img_tk = None
+        self.video_label = ctk.CTkLabel(self, text="Ожидание камеры...", text_color="white")
         self.video_label.grid(row=0, column=0, padx=0, pady=0, sticky="n")
 
         # Панель управления и логов
@@ -204,6 +208,35 @@ class EcoSortApp(ctk.CTk):
         self.speed_entry.insert(0, "0.5")
         self.speed_entry.pack(pady=5, padx=10, fill="x")
         self.speed_entry.bind("<KeyRelease>", lambda e: self.update_params())
+
+        # Настройки объемов (в литрах)
+        self.tank1_max_vol = ctk.DoubleVar(value=1000.0)  # Бак 1 (Пластик)
+        self.tank2_max_vol = ctk.DoubleVar(value=500.0)  # Бак 2 (Металл)
+
+        # Поля ввода в панель настроек
+        ctk.CTkLabel(self.settings_frame, text="Объем бака 1 (л):").pack(pady=(10, 0))
+        self.entry_t1 = ctk.CTkEntry(self.settings_frame, textvariable=self.tank1_max_vol)
+        self.entry_t1.pack(pady=5)
+
+        ctk.CTkLabel(self.settings_frame, text="Объем бака 2 (л):").pack(pady=(10, 0))
+        self.entry_t2 = ctk.CTkEntry(self.settings_frame, textvariable=self.tank2_max_vol)
+        self.entry_t2.pack(pady=5)
+
+        # Переменные статистики
+        self.stats = {
+            "current_vol1": 0.0,
+            "current_vol2": 0.0,
+            "total_mass": 0.0,
+            "total_profit": 0.0
+        }
+
+        # Метка вывода в левом нижнем углу
+        self.stats_label = ctk.CTkLabel(self,
+                                        text="Статистика: ожидания...",
+                                        justify="left",
+                                        font=("Roboto", 14),
+                                        anchor="w")
+        self.stats_label.place(relx=0.02, rely=0.98, anchor="sw")
 
         # --- Настройка уверенности ---
         self.slider_label = ctk.CTkLabel(self.settings_frame,
@@ -280,6 +313,57 @@ class EcoSortApp(ctk.CTk):
         mixer.init()
         mixer.music.load("jam.mp3")
         mixer.music.play()
+
+    def update_economics(self, class_name):
+        # Коэффициенты в БЕЛОРУССКИХ РУБЛЯХ (BYN)
+        # mass: кг за 1 шт, vol: литры (занимаемое место в баке), price: BYN за 1 кг
+        data = {
+            "PET": {"mass": 0.040, "vol": 1.5, "price": 0.55},  # ПЭТ-бутылка
+            "Aluminium": {"mass": 0.015, "vol": 0.5, "price": 2.10},  # Алюминиевая банка
+            "PP": {"mass": 0.030, "vol": 0.8, "price": 0.45},  # Полипропилен (ведерки, контейнеры)
+            "Paper": {"mass": 0.100, "vol": 0.3, "price": 0.20},  # Обычная бумага/офисная
+            "Cardboard": {"mass": 0.400, "vol": 2.5, "price": 0.25},  # Картон (гофротара, объемный)
+            "LDPE": {"mass": 0.050, "vol": 0.4, "price": 0.60},  # Пленка, мягкие пакеты (ПВД)
+            "HDPE": {"mass": 0.060, "vol": 0.7, "price": 0.75}  # Канистры, флаконы от химии (ПНД)
+        }
+        if class_name in data:
+            d = data[class_name]
+
+            # Распределяем по бакам
+            if class_name in ["PET", "PP", "LDPE", "HDPE"]:
+                self.stats["current_vol1"] += d["vol"]
+            if class_name in ["Paper", "Cardboard"]:
+                self.stats["current_vol2"] += d["vol"]
+
+            self.stats["total_mass"] += d["mass"]
+            self.stats["total_profit"] += d["mass"] * d["price"]
+
+        self.refresh_stats_ui()
+
+
+    def refresh_stats_ui(self):
+        # Процент заполнения
+        fill1 = (self.stats["current_vol1"] / self.tank1_max_vol.get()) * 100
+        fill2 = (self.stats["current_vol2"] / self.tank2_max_vol.get()) * 100
+
+        text = (
+            f"Бак 1 (Пластик): {fill1:.1f}% ({self.stats['current_vol1']:.1f}/{self.tank1_max_vol.get()} л)\n"
+            f"Бак 2 (Металл):  {fill2:.1f}% ({self.stats['current_vol2']:.1f}/{self.tank2_max_vol.get()} л)\n"
+            f"Общая масса: {self.stats['total_mass']:.2f} кг | "
+            f"Прибыль: {self.stats['total_profit']:.2f} руб."
+        )
+        self.stats_label.configure(text=text)
+
+        # Уведомление при переполнении
+        current_time = time.time()
+        if (fill1 > 90 or fill2 > 90) and (current_time - self.last_alert_time > 30):
+            self.stats_label.configure(text_color="red")
+            self.speak_cool("Внимание! Бак заполнен. Требуется техническое обслуживание.")
+            self.last_alert_time = current_time
+        elif fill1 > 90 or fill2 > 90:
+            self.stats_label.configure(text_color="red")
+        else:
+            self.stats_label.configure(text_color="white")
 
 
     def draw_dashboard(self, img):
@@ -361,7 +445,7 @@ class EcoSortApp(ctk.CTk):
     def classify_by_ocr(self, text_list, db):
         text_blob = " ".join(text_list).lower()
 
-        # 1. Ищем бренд в тексте и получаем название категории
+        # Ищем бренд в тексте и получаем название категории
         found_category = None
         for category, brands in db.items():
             for brand in brands:
@@ -376,21 +460,23 @@ class EcoSortApp(ctk.CTk):
 
         return None
 
-
     def update_image_on_ui(self, img):
-        # 1. Конвертируем BGR (OpenCV) в RGB (PIL)
+        if img is None: return
+
+        # 1. Конвертация
         img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         img_pil = Image.fromarray(img_rgb)
 
-        # 2. Рассчитываем размер (Ширина окна минус сайдбар)
-        # Если окно еще не прогрузилось, берем запас
-        w = max(self.winfo_width() - 220, 100)
-        h = max(self.winfo_height(), 100)
+        # 2. Создаем объект (фиксированный размер для стабильности)
+        # Используй те самые 1520x980
+        self.img_tk = ctk.CTkImage(light_image=img_pil, size=(1520, 980))
 
-        # 3. Создаем CTkImage и обновляем Label
-        img_tk = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(w, h))
-        self.video_label.configure(image=img_tk)
-        self.video_label.image = img_tk  # Сохраняем ссылку!
+        # 3. Применяем и ОБНУЛЯЕМ текст (чтобы убрать "Ожидание камеры")
+        self.video_label.configure(image=self.img_tk, text="")
+        self.video_label.image = self.img_tk
+
+        # КРИТИЧЕСКИ ВАЖНО: Даем GUI время "дохнуть"
+        self.update()
 
 
     def update_slider_label(self, value):
@@ -414,7 +500,7 @@ class EcoSortApp(ctk.CTk):
 
             if confirmed_category:
                 # Находим ID категории по названию
-                new_cls_id = self.category_to_id.get(confirmed_category)
+                new_cls_id = confirmed_category
                 if new_cls_id is not None:
                     # Обновляем класс объекта прямо в истории
                     self.history[obj_id]["forced_cls"] = new_cls_id
@@ -468,9 +554,26 @@ class EcoSortApp(ctk.CTk):
             ret, img = cap.read()
             if not ret: break
 
+            self.frame_count += 1
+            '''if self.frame_count % 3 != 0:
+                self.update_image_on_ui(img)
+                continue'''
+
+            '''ai_size = 640
+            frame_ai = cv2.resize(img, (ai_size, ai_size), interpolation=cv2.INTER_NEAREST)'''
+            #print("interpolation=cv2.INTER_NEAREST")
+            # --- 2. ПОДГОТОВКА ДЛЯ ВЫВОДА (1520x980) ---
+            # Берем ОРИГИНАЛЬНЫЙ кадр и тянем его под интерфейс
+            '''view_w, view_h = 1520, 980
+            frame_ui = img'''
+
+            # --- 3. ПЕРЕСЧЕТ КООРДИНАТ ДЛЯ ЛИНИИ И БОКСОВ ---
+            # Коэффициент: во сколько раз окно вывода больше окна ИИ
+            '''scale_x = view_w / ai_size
+            scale_y = view_h / ai_size'''
+
             height_img, width_img = img.shape[:2]
             center_img_x, center_img_y = width_img / 2, height_img / 2
-            self.frame_count += 1
 
             # ИНФЕРЕНС с порогом из слайдера.
             # Используем persist=True для работы трекера (ID объектов)
@@ -485,13 +588,13 @@ class EcoSortApp(ctk.CTk):
                     obj_id = int(box.id.numpy()[0])
 
                     x1, y1, x2, y2 = map(int, bb)
-                    # Очистка старых данных (раз в 30 кадров, чтобы не грузить CPU)
+                    '''x1, x2 = int(x1 * scale_x), int(x2 * scale_x)
+                    y1, y2 = int(y1 * scale_y), int(y2 * scale_y)'''
                     if self.frame_count % 30 == 0:
                         ids_now = [int(i) for i in ids if i is not None]
                         to_delete = []
 
                         for h_id in list(self.history.keys()):
-                            # Если объекта нет в текущем кадре и он не появлялся больше 2 секунд
                             if h_id not in ids_now:
                                 last_seen = self.history[h_id].get("last_seen", 0)
                                 if self.frame_count - last_seen > 60:  # 60 кадров ожидания
@@ -531,12 +634,15 @@ class EcoSortApp(ctk.CTk):
                     # Проверяем подтверждение (3 кадра)
                     is_confirmed = self.history.get(obj_id, {}).get("confirmed", False)
                     if is_confirmed:
-                        # Если ПЕРЕСЕК линию слева направо
+                        # Если объект пересек линию слева направо
                         if cx > line_x:
-                            # Стреляем только ОДИН раз за пролет
-                            if not self.history[obj_id].get("fired", False):
-                                self.execute_shot(obj_id)
-                                self.history[obj_id]["fired"] = True
+                            if not (self.model_inner_type == 2 and cls_id == 8):
+                                # Стреляем только 1 раз.
+                                if not self.history[obj_id].get("fired", False):
+                                    self.execute_shot(obj_id)
+                                    # ВЫЗЫВАЕМ ЭКОНОМИКУ ТОЛЬКО ТУТ! (добавить визуальную оценку) #WORK HERE
+                                    self.update_economics(self.id_to_category[cls_id])
+                                    self.history[obj_id]["fired"] = True
 
                     show = True  # Флаг отображения
                     # --- ЛОГИКА ЗАПРЕТНЫХ КЛАССОВ ---
@@ -610,9 +716,9 @@ class EcoSortApp(ctk.CTk):
 
                         # группировка (Пластик/Бумага/Остальное)
                         label_text = class_list[cls_id]
-                        if 0 <= cls_id <= 3 and self.plastGroup.get():
+                        if 0 <= cls_id <= 3 and self.group_plastic:
                             label_text = "Plastic"
-                        elif 4 <= cls_id <= 5 and self.paperGroup.get():
+                        elif 4 <= cls_id <= 5 and self.group_paper:
                             label_text = "Paper"
 
                         cv2.putText(img, f"ID: {obj_id} TYPE: " f"{label_text} {conf * 100:.1f}%", (x1, y1 - 10),
